@@ -23,7 +23,7 @@ export default function MenuInicial({ setModo }) {
 
       {/* =====================  CONTENIDO ===================== */}
       <main style={styles.main}>
-        <h1 style={styles.titulo}>GRAFOS – MÉTODO POR ANCHURA (BFS)</h1>
+        <h1 style={styles.titulo}>GRAFOS – MÉTODO A LO ANCHO (BFS)</h1>
         <h2 style={styles.subtitulo}>SELECCIONAR MODO</h2>
 
         <div style={styles.botones}>

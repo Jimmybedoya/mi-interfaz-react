@@ -1,7 +1,6 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 
 export default function PantallaBFS({ grafo, nodos, volver }) {
-  const [inicio, setInicio] = useState("");
   const [modo, setModo] = useState("auto");
   const [ordenManual, setOrdenManual] = useState("");
   const [resultado, setResultado] = useState([]);
@@ -9,9 +8,21 @@ export default function PantallaBFS({ grafo, nodos, volver }) {
   const [paso, setPaso] = useState(0);
   const [esConexo, setEsConexo] = useState(null);
 
-  // ===== SISTEMA DE DRAG DE LOS NODOS =====
+  // ---- SISTEMA DRAG ----
   const [dragging, setDragging] = useState(null);
   const [pos, setPos] = useState({ x: 0, y: 0 });
+
+  // ---- SISTEMA DE ZOOM ----
+  const [zoom, setZoom] = useState(1);
+  const svgRef = useRef(null);
+
+  const handleWheel = (e) => {
+    e.preventDefault();
+    let nuevo = zoom + (e.deltaY < 0 ? 0.1 : -0.1);
+    if (nuevo < 0.3) nuevo = 0.3;
+    if (nuevo > 2.5) nuevo = 2.5;
+    setZoom(nuevo);
+  };
 
   const startDrag = (label, e) => {
     setDragging(label);
@@ -36,7 +47,7 @@ export default function PantallaBFS({ grafo, nodos, volver }) {
 
   const endDrag = () => setDragging(null);
 
-  // ====== VERIFICAR CONEXIDAD DEL GRAFO ======
+  // ---- VERIFICAR CONEXIDAD ----
   useEffect(() => {
     const claves = Object.keys(grafo);
     if (claves.length === 0) return setEsConexo(null);
@@ -57,25 +68,37 @@ export default function PantallaBFS({ grafo, nodos, volver }) {
     setEsConexo(visitados.size === claves.length);
   }, [grafo]);
 
-  // ===== BUSCAR NODO POR LABEL (PARA EL SVG) =====
   const buscarNodo = (label) => nodos.find((n) => n.label === label);
 
-  // ===== GENERAR RECORRIDO BFS COMPLETO =====
+  // ---- BFS SIN NODO INICIAL ----
   const generarBFS = () => {
-    if (!inicio) {
-      alert("Debes seleccionar un nodo inicial.");
-      return;
+    let inicio = null;
+    let ordenUsuario = [];
+
+    if (modo === "manual") {
+      if (!ordenManual.trim()) {
+        alert("Ingresa un orden, ejemplo: A,B,D,C");
+        return;
+      }
+
+      ordenUsuario = ordenManual.split(",").map((x) => x.trim());
+      inicio = ordenUsuario[0];
+
+      if (!grafo[inicio]) {
+        alert("El nodo inicial no existe.");
+        return;
+      }
     }
 
+    if (modo === "auto") {
+      const claves = Object.keys(grafo).sort();
+      inicio = claves[0];
+    }
+
+    // BFS normal
     const cola = [inicio];
     const visitados = new Set([inicio]);
-    const padre = {};
     const niveles = { [inicio]: 0 };
-
-    const ordenUsuario =
-      modo === "manual"
-        ? ordenManual.split(",").map((x) => x.trim())
-        : [];
 
     const recorrido = [];
     const tablaTemp = [];
@@ -87,8 +110,7 @@ export default function PantallaBFS({ grafo, nodos, volver }) {
       let vecinos = [...grafo[u]];
 
       if (modo === "auto") vecinos.sort();
-      else if (modo === "manual")
-        vecinos.sort((a, b) => ordenUsuario.indexOf(a) - ordenUsuario.indexOf(b));
+      else vecinos.sort((a, b) => ordenUsuario.indexOf(a) - ordenUsuario.indexOf(b));
 
       const nuevasAristas = [];
 
@@ -96,7 +118,6 @@ export default function PantallaBFS({ grafo, nodos, volver }) {
         if (!visitados.has(v)) {
           visitados.add(v);
           cola.push(v);
-          padre[v] = u;
           niveles[v] = niveles[u] + 1;
           nuevasAristas.push(`(${u},${v})`);
         }
@@ -106,7 +127,7 @@ export default function PantallaBFS({ grafo, nodos, volver }) {
         paso: tablaTemp.length + 1,
         nivel: niveles[u],
         nodo: u,
-        aristas: nuevasAristas.length > 0 ? nuevasAristas.join(", ") : "Ninguna",
+        aristas: nuevasAristas.length ? nuevasAristas.join(", ") : "Ninguna",
       });
     }
 
@@ -115,43 +136,23 @@ export default function PantallaBFS({ grafo, nodos, volver }) {
     setPaso(1);
   };
 
-  // ======================================================
-  // ======================= RENDER ========================
-  // ======================================================
+  // --------------------------------------------------
+  // RENDER
+  // --------------------------------------------------
   return (
     <div style={styles.container}>
-      {/* CONEXIDAD */}
-      {esConexo === false && (
-        <div style={styles.bannerBad}>✖ El grafo NO es conexo</div>
-      )}
-      {esConexo === true && (
-        <div style={styles.bannerOk}>✔ El grafo ES conexo</div>
-      )}
+      
+      {esConexo === false && <div style={styles.bannerBad}>✖ El grafo NO es conexo</div>}
+      {esConexo === true && <div style={styles.bannerOk}>✔ El grafo ES conexo</div>}
 
       {/* CONTROLES */}
       <div style={styles.controles}>
-        <div>
-          <label style={styles.label}>Nodo inicial:</label>
-          <select
-            style={styles.select}
-            value={inicio}
-            onChange={(e) => setInicio(e.target.value)}
-            disabled={!esConexo}
-          >
-            <option value="">-- Seleccionar --</option>
-            {Object.keys(grafo).map((g) => (
-              <option key={g}>{g}</option>
-            ))}
-          </select>
-        </div>
-
         <div>
           <label style={styles.label}>Tipo de recorrido:</label>
           <select
             style={styles.select}
             value={modo}
             onChange={(e) => setModo(e.target.value)}
-            disabled={!esConexo}
           >
             <option value="auto">Automático (A→Z)</option>
             <option value="manual">Manual (usuario)</option>
@@ -168,33 +169,32 @@ export default function PantallaBFS({ grafo, nodos, volver }) {
           />
         )}
 
-        <button
-          style={styles.btnGenerar}
-          disabled={!esConexo}
-          onClick={generarBFS}
-        >
+        <button style={styles.btnGenerar} onClick={generarBFS}>
           ▶ Generar recorrido BFS
         </button>
       </div>
 
-      {/* PASO */}
       {resultado.length > 0 && (
         <h3 style={{ color: "#8B0000" }}>
-          Paso actual: {paso} / {resultado.length}
+          Orden BFS: {resultado.join(" → ")}
         </h3>
       )}
 
       {/* GRAFICO + TABLA */}
       <div style={styles.flexRow}>
-        {/* GRAFICO */}
-        <div style={styles.marco}>
+        <div
+          style={styles.marco}
+          onWheel={handleWheel}
+        >
           <svg
+            ref={svgRef}
             width="100%"
             height="500px"
             onMouseMove={onDrag}
             onMouseUp={endDrag}
+            style={{ transform: `scale(${zoom})` }}
           >
-            {/* ARISTAS NORMALES */}
+            {/* ARISTAS */}
             {Object.keys(grafo).map((u) =>
               grafo[u].map((v, i) => {
                 if (u >= v) return null;
@@ -214,7 +214,7 @@ export default function PantallaBFS({ grafo, nodos, volver }) {
               })
             )}
 
-            {/* ARISTAS BFS (VERDE NEÓN) */}
+            {/* ARISTAS BFS VERDES */}
             {tabla
               .slice(0, paso)
               .flatMap((t) =>
@@ -248,9 +248,7 @@ export default function PantallaBFS({ grafo, nodos, volver }) {
                   cy={n.y}
                   r={22}
                   fill={
-                    tabla
-                      .slice(0, paso)
-                      .some((t) => t.nodo === n.label)
+                    tabla.slice(0, paso).some((t) => t.nodo === n.label)
                       ? "#00FF88"
                       : "#007F3D"
                   }
@@ -273,7 +271,6 @@ export default function PantallaBFS({ grafo, nodos, volver }) {
             ))}
           </svg>
 
-          {/* BOTONES */}
           <div style={{ marginTop: "10px" }}>
             <button
               disabled={paso >= resultado.length}
@@ -289,7 +286,7 @@ export default function PantallaBFS({ grafo, nodos, volver }) {
           </div>
         </div>
 
-        {/* TABLA BFS */}
+        {/* TABLA */}
         <div style={styles.tablaMarco}>
           <h2 style={{ color: "#8B0000" }}>Tabla de Recorrido BFS</h2>
 
@@ -329,8 +326,6 @@ export default function PantallaBFS({ grafo, nodos, volver }) {
     </div>
   );
 }
-
-// ===================== ESTILOS INSTITUCIONALES =====================
 
 const styles = {
   container: {
@@ -399,6 +394,7 @@ const styles = {
     borderRadius: "20px",
     background: "white",
     padding: "10px",
+    overflow: "hidden",
   },
   tablaMarco: {
     width: "35%",

@@ -1,105 +1,119 @@
 import React, { useEffect, useRef } from "react";
-import { Network } from "vis-network";
+import * as d3 from "d3";
 
-const GraphViewAnim = ({ grafo, arbol }) => {
-  const contenedor = useRef(null);
+const GraphViewAnim = ({ nodes, edges, order }) => {
+  const svgRef = useRef();
+  const wrapperRef = useRef();
 
   useEffect(() => {
-    if (!grafo || !arbol) return;
+    if (!nodes || nodes.length === 0) return;
 
-    // ================================
-    // 1. Construir nodos completos
-    // ================================
-    const nodos = Object.keys(grafo).map((n) => ({
-      id: n,
-      label: n,
-      color: {
-        background: "#00eaff",
-        border: "#00bbcc"
-      },
-      font: {
-        color: "black",
-        size: 20,
-        bold: true
-      }
-    }));
+    const svg = d3.select(svgRef.current);
+    svg.selectAll("*").remove(); // limpiar antes de dibujar
 
-    // ================================
-    // 2. Construir TODAS las aristas originales del grafo
-    // ================================
-    const aristasOriginales = [];
-    const yaAgregadas = new Set();
+    const width = wrapperRef.current.clientWidth;
+    const height = wrapperRef.current.clientHeight;
 
-    Object.keys(grafo).forEach((origen) => {
-      grafo[origen].forEach((dest) => {
-        const clave = [origen, dest].sort().join("-");
-        if (!yaAgregadas.has(clave)) {
-          yaAgregadas.add(clave);
-          aristasOriginales.push({
-            from: origen,
-            to: dest,
-            color: { color: "#666", width: 2 }
-          });
-        }
-      });
+    const g = svg.append("g"); // grupo — aquí aplicamos zoom
+
+    // --- CONFIGURACIÓN DE ZOOM ---
+    const zoom = d3.zoom().scaleExtent([0.3, 3]).on("zoom", (event) => {
+      g.attr("transform", event.transform);
     });
 
-    // ================================
-    // 3. Construir ARISTAS BFS iluminadas
-    // ================================
-    const aristasBFS = [];
+    svg.call(zoom);
 
-    Object.keys(arbol).forEach((hijo) => {
-      const padre = arbol[hijo];
-      if (padre !== null && padre !== undefined) {
-        aristasBFS.push({
-          from: padre,
-          to: hijo,
-          color: {
-            color: "#00ff88",
-            width: 5
-          }
-        });
-      }
+    // --- SIMULACIÓN DEL GRAFO ---
+    const simulation = d3
+      .forceSimulation(nodes)
+      .force(
+        "link",
+        d3.forceLink(edges).id((d) => d.id).distance(80)
+      )
+      .force("charge", d3.forceManyBody().strength(-400))
+      .force("center", d3.forceCenter(width / 2, height / 2));
+
+    // --- DIBUJAR ENLACES ---
+    const link = g
+      .append("g")
+      .selectAll("line")
+      .data(edges)
+      .enter()
+      .append("line")
+      .attr("stroke", "#444")
+      .attr("stroke-width", 2);
+
+    // --- DIBUJAR NODOS ---
+    const node = g
+      .append("g")
+      .selectAll("circle")
+      .data(nodes)
+      .enter()
+      .append("circle")
+      .attr("r", 22)
+      .attr("fill", "#ff4444")
+      .attr("stroke", "#111")
+      .attr("stroke-width", 3)
+      .call(
+        d3
+          .drag()
+          .on("start", (event, d) => {
+            if (!event.active) simulation.alphaTarget(0.3).restart();
+            d.fx = d.x;
+            d.fy = d.y;
+          })
+          .on("drag", (event, d) => {
+            d.fx = event.x;
+            d.fy = event.y;
+          })
+          .on("end", (event, d) => {
+            if (!event.active) simulation.alphaTarget(0);
+            d.fx = null;
+            d.fy = null;
+          })
+      );
+
+    // --- ETIQUETAS DE LOS NODOS ---
+    const labels = g
+      .append("g")
+      .selectAll("text")
+      .data(nodes)
+      .enter()
+      .append("text")
+      .text((d) => d.id)
+      .attr("text-anchor", "middle")
+      .attr("dy", 5)
+      .attr("font-size", "16px")
+      .attr("fill", "white")
+      .attr("pointer-events", "none");
+
+    // --- ACTUALIZACIÓN EN CADA TICK ---
+    simulation.on("tick", () => {
+      link
+        .attr("x1", (d) => d.source.x)
+        .attr("y1", (d) => d.source.y)
+        .attr("x2", (d) => d.target.x)
+        .attr("y2", (d) => d.target.y);
+
+      node.attr("cx", (d) => d.x).attr("cy", (d) => d.y);
+
+      labels.attr("x", (d) => d.x).attr("y", (d) => d.y);
     });
-
-    // Mezclar: grafo completo + BFS resaltado
-    const todasAristas = [...aristasOriginales, ...aristasBFS];
-
-    // ================================
-    // 4. Opciones visuales cheveres
-    // ================================
-    const options = {
-      edges: {
-        smooth: false
-      },
-      physics: {
-        enabled: true,
-        stabilization: { iterations: 300 }
-      },
-      interaction: {
-        dragNodes: true,
-        zoomView: true
-      },
-      layout: {
-        improvedLayout: true
-      }
-    };
-
-    new Network(contenedor.current, { nodes: nodos, edges: todasAristas }, options);
-  }, [grafo, arbol]);
+  }, [nodes, edges]);
 
   return (
     <div
-      ref={contenedor}
+      ref={wrapperRef}
       style={{
-        height: "500px",
-        background: "#111",
+        width: "100%",
+        height: "600px",
+        border: "3px solid gray",
         borderRadius: "10px",
-        marginTop: "15px",
-        border: "1px solid #333"
+        background: "#111"
       }}
-    ></div>
+    >
+      <svg ref={svgRef} width="100%" height="100%"></svg>
+    </div>
   );
 };
 
